@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sentiment Analysis</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.3);
+    padding: 36px;
+    width: 100%;
+    max-width: 640px;
+  }
+  h1 { font-size: 1.6rem; color: #333; margin-bottom: 6px; }
+  .sub { color: #888; font-size: .9rem; margin-bottom: 22px; }
+  textarea {
+    width: 100%;
+    min-height: 130px;
+    padding: 14px;
+    border: 2px solid #e0e0e0;
+    border-radius: 10px;
+    font-size: 1rem;
+    resize: vertical;
+    font-family: inherit;
+  }
+  textarea:focus { outline: none; border-color: #667eea; }
+  .row { display: flex; gap: 12px; margin-top: 14px; align-items: center; }
+  button {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    font-size: 1rem;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: transform .15s, opacity .15s;
+  }
+  button:hover { transform: translateY(-1px); opacity: .92; }
+  button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+  .result {
+    margin-top: 20px;
+    padding: 16px;
+    border-radius: 10px;
+    display: none;
+    align-items: center;
+    gap: 14px;
+  }
+  .result.show { display: flex; }
+  .badge {
+    font-weight: 700;
+    font-size: 1.1rem;
+    padding: 8px 18px;
+    border-radius: 999px;
+    color: #fff;
+  }
+  .pos { background: #2ecc71; }
+  .neg { background: #e74c3c; }
+  .neu { background: #95a5a6; }
+  .meta { color: #666; font-size: .85rem; }
+  .samples { margin-top: 18px; }
+  .samples span { font-size: .8rem; color: #999; }
+  .sample-btn {
+    display: inline-block;
+    margin: 4px 6px 0 0;
+    padding: 5px 12px;
+    font-size: .78rem;
+    background: #f0f0f5;
+    color: #555;
+    border-radius: 999px;
+    cursor: pointer;
+    border: none;
+  }
+  .sample-btn:hover { background: #e2e2ee; }
+  .error { color: #c0392b; font-size: .85rem; margin-top: 10px; display: none; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Sentiment Analysis</h1>
+    <p class="sub">Paste a social post, product review, or restaurant review to classify it.</p>
+
+    <textarea id="text" placeholder="Type or paste your text here..."></textarea>
+
+    <div class="row">
+      <button id="go">Analyze</button>
+      <span class="meta" id="hint">positive / negative / neutral</span>
+    </div>
+
+    <div class="error" id="error"></div>
+
+    <div class="result" id="result">
+      <span class="badge" id="badge">—</span>
+      <div>
+        <div class="meta">Sentiment</div>
+        <div class="meta" id="conf"></div>
+      </div>
+    </div>
+
+    <div class="samples">
+      <span>Try an example:</span><br>
+      <button class="sample-btn" data-t="I absolutely loved this restaurant, the food was delicious and the staff were amazing!">&#10084; Loved it</button>
+      <button class="sample-btn" data-t="Terrible experience. The food was cold, the waiter was rude, and I want a refund.">&#128565; Hated it</button>
+      <button class="sample-btn" data-t="The hotel is located downtown and offers free wifi.">&#128205; Neutral</button>
+    </div>
+  </div>
+
+<script>
+const ta = document.getElementById('text');
+const btn = document.getElementById('go');
+const result = document.getElementById('result');
+const badge = document.getElementById('badge');
+const conf = document.getElementById('conf');
+const error = document.getElementById('error');
+
+document.querySelectorAll('.sample-btn').forEach(b =>
+  b.addEventListener('click', () => { ta.value = b.dataset.t; analyze(); }));
+
+btn.addEventListener('click', analyze);
+ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) analyze(); });
+
+async function analyze() {
+  const text = ta.value.trim();
+  error.style.display = 'none';
+  result.classList.remove('show');
+  if (!text) { showError('Please enter some text first.'); return; }
+
+  btn.disabled = true;
+  btn.textContent = 'Analyzing...';
+  try {
+    const res = await fetch('/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    const data = await res.json();
+    if (!res.ok) { showError(data.error || 'Prediction failed.'); return; }
+
+    const label = data.label;
+    badge.textContent = label.toUpperCase();
+    badge.className = 'badge ' + (label === 'positive' ? 'pos' : label === 'negative' ? 'neg' : 'neu');
+    conf.textContent = data.confidence != null
+      ? `Model confidence: ${(data.confidence * 100).toFixed(1)}%`
+      : 'Label predicted by LinearSVC (no probability score)';
+    result.classList.add('show');
+  } catch (e) {
+    showError('Could not reach the server. Is app.py running?');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analyze';
+  }
+}
+
+function showError(msg) {
+  error.textContent = msg;
+  error.style.display = 'block';
+}
+</script>
+</body>
+</html>
